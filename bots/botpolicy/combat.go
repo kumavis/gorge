@@ -246,6 +246,8 @@ func BoardFromGameInto(g *state.Game, ch Chars, me state.PlayerID, b *Board) Boa
 	b.Cards.Reset()
 	b.PublicCards.Reset()
 	b.Commanders.Reset()
+	rule, hasCommanderDamageRule := ch.(interface{ CommanderDamageLossDisabled() bool })
+	b.CommanderDamageLossDisabled = hasCommanderDamageRule && rule.CommanderDamageLossDisabled()
 	b.kwArena = b.kwArena[:0]
 	// The public stack census: the stack's own bottom-to-top
 	// order, truncated in place so the reused Board's slice never carries a

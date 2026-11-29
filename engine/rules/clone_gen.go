@@ -64,6 +64,7 @@ func cloneFieldsEngine(c, e *Engine, sp *Spare, remap *cloneRemap) {
 	c.landTypeWords = e.landTypeWords
 	c.restartRest = e.restartRest
 	c.format = e.format
+	c.disableCommanderDamageLoss = e.disableCommanderDamageLoss
 	if e.pending != nil {
 		c.pending = cloneDecision(e.pending)
 	}

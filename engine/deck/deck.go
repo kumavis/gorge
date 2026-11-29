@@ -353,6 +353,19 @@ func Stem(path string) string {
 // the commander). A two-commander deck must be a legal pair (IsCommanderPair:
 // Partner, Partner with, Doctor's companion, or Choose a Background CR 702.124k).
 func (f File) ValidateCommander(r *cards.Registry) error {
+	return f.validateCommander(r, 100)
+}
+
+// ValidateAvatarMiniCommander applies ordinary colour identity, singleton and
+// bans to the Avatar study's forty-card, one-commander house format.
+func (f File) ValidateAvatarMiniCommander(r *cards.Registry) error {
+	if len(f.CommanderNames()) != 1 {
+		return fmt.Errorf("%s: Avatar Mini Commander requires exactly one commander", f.Name)
+	}
+	return f.validateCommander(r, 40)
+}
+
+func (f File) validateCommander(r *cards.Registry, size int) error {
 	names := f.CommanderNames()
 	if len(names) == 0 {
 		return nil // constructed: no Commander rules apply
@@ -415,11 +428,11 @@ func (f File) ValidateCommander(r *cards.Registry) error {
 	for _, e := range f.Cards {
 		total += e.Count
 	}
-	if total != 100 {
-		errs = append(errs, fmt.Sprintf("%s: %d cards, but a Commander deck must have exactly 100 including the commander", f.Name, total))
+	if total != size {
+		errs = append(errs, fmt.Sprintf("%s: %d cards, but a Commander deck must have exactly %d including the commander", f.Name, total, size))
 	}
 
-	// CR 903.4 — every commander must actually be one of the deck's 100 cards.
+	// CR 903.4 — every commander must actually be in the deck.
 	for _, n := range names {
 		if _, isEntry := byName[cards.NormalizeName(n)]; !isEntry {
 			errs = append(errs, fmt.Sprintf("commander %q is not in the deck's card list", n))

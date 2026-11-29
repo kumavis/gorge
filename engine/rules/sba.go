@@ -958,7 +958,7 @@ func (e *Engine) checkLoseConditions(b *sbaBatch) {
 	// CR 903.10: 21 or more COMBAT damage from the same commander. Commander
 	// damage is recorded per commander, so the slice is walked as two indices in
 	// the same deterministic order. Only a Commander game has any.
-	if e.format == FormatCommander {
+	if e.format == FormatCommander && !e.disableCommanderDamageLoss {
 		for i := range e.G.Players {
 			p := &e.G.Players[i]
 			for _, dmg := range p.CmdDamage {

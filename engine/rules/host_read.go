@@ -124,6 +124,10 @@ func (e *Engine) Chars(id state.ObjID) *effects.Chars {
 
 func (e *Engine) Game() *state.Game { return e.G }
 
+// CommanderDamageLossDisabled reports the public house rule that allows the
+// engine to tally commander damage without ending a game at 21.
+func (e *Engine) CommanderDamageLossDisabled() bool { return e.disableCommanderDamageLoss }
+
 func (e *Engine) ObjectColors(o *state.Object) string { return e.objColors(o) }
 
 // CastProhibited is effects' optional castProhibitedHost read: the same CantBeCast gate beginPlay enforces

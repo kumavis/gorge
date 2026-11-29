@@ -39,7 +39,8 @@ type Match struct {
 	Mulligans     int  `json:"mulligans,omitempty"`
 	// StartChooser is the seat posed CR 103.1's starting-player choice in
 	// place of the toss winner; nil is the toss.
-	StartChooser *int `json:"start_chooser,omitempty"`
+	StartChooser               *int `json:"start_chooser,omitempty"`
+	DisableCommanderDamageLoss bool `json:"disable_commander_damage_loss,omitempty"`
 	// NameUniverse is the name-card universe MODE bit: the game posed real
 	// NameCard asks over the corpus's name universe.
 	NameUniverse bool `json:"name_universe,omitempty"`
@@ -89,6 +90,7 @@ func MatchOf(cfg rules.Config) (Match, error) {
 			m.Commanders[i] = append([]int(nil), c...)
 		}
 	}
+	m.DisableCommanderDamageLoss = cfg.DisableCommanderDamageLoss
 	if cfg.StartChooser != nil {
 		c := *cfg.StartChooser
 		m.StartChooser = &c
@@ -165,6 +167,7 @@ func (m Match) Config(reg *cards.Registry, tokens map[string]*cards.Card) (rules
 	}
 	// The starting-player chooser is genesis replay input like Mulligans —
 	// the genesis Note names it — so a copy rides the rebuilt Config.
+	cfg.DisableCommanderDamageLoss = m.DisableCommanderDamageLoss
 	if m.StartChooser != nil {
 		chooser := *m.StartChooser
 		cfg.StartChooser = &chooser

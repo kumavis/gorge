@@ -135,6 +135,7 @@ func (e *Engine) resetForRestart() {
 	e.ManaAbilityHook, e.StaticTriggerHook = keep.ManaAbilityHook, keep.StaticTriggerHook
 	e.CoinFlipHook = keep.CoinFlipHook
 	e.format = keep.format
+	e.disableCommanderDamageLoss = keep.disableCommanderDamageLoss
 	e.mulligans, e.windowDiagnostics, e.paidManaCensus = keep.mulligans, keep.windowDiagnostics, keep.paidManaCensus
 	e.startingLife = keep.startingLife
 	e.setNameInPool, e.layer4InPool, e.controlStaticInPool = keep.setNameInPool, keep.layer4InPool, keep.controlStaticInPool

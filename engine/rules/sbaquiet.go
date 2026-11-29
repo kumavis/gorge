@@ -94,9 +94,11 @@ func (e *Engine) sbaQuietNow() bool {
 		if p.Life <= 0 || p.Counter("POISON") >= 10 {
 			return false
 		}
-		for _, dmg := range p.CmdDamage {
-			if dmg >= 21 {
-				return false
+		if !e.disableCommanderDamageLoss {
+			for _, dmg := range p.CmdDamage {
+				if dmg >= 21 {
+					return false
+				}
 			}
 		}
 	}

@@ -39,16 +39,18 @@ type scheduleLine struct {
 	decks    string
 	policies []string
 	mull     int
+	first    int
 }
 
-// parseScheduleLine reads "seed<TAB>format<TAB>seats<TAB>decks<TAB>policies<TAB>mulligans".
+// parseScheduleLine reads seed, format, seats, decks, policies and mulligans,
+// separated by tabs. Avatar Mini schedules also supply a final first-seat field.
 // The seed text is returned even for a line that does not parse, so the
 // SCHEDULE-ERROR line can name it.
 func parseScheduleLine(text string) (scheduleLine, error) {
 	f := strings.Split(text, "\t")
-	l := scheduleLine{seedText: strings.TrimSpace(f[0])}
-	if len(f) != 6 {
-		return l, fmt.Errorf("want 6 tab-separated fields (seed format seats decks policies mulligans), got %d", len(f))
+	l := scheduleLine{seedText: strings.TrimSpace(f[0]), first: -1}
+	if len(f) != 6 && len(f) != 7 {
+		return l, fmt.Errorf("want 6 tab-separated fields (seed format seats decks policies mulligans) or 7 for Avatar Mini, got %d", len(f))
 	}
 	var err error
 	if l.seed, err = strconv.ParseUint(l.seedText, 10, 64); err != nil {
@@ -65,6 +67,12 @@ func parseScheduleLine(text string) (scheduleLine, error) {
 	if l.mull, err = strconv.Atoi(strings.TrimSpace(f[5])); err != nil {
 		return l, fmt.Errorf("mulligans %q: %w", f[5], err)
 	}
+	if len(f) == 7 {
+		l.first, err = strconv.Atoi(strings.TrimSpace(f[6]))
+		if err != nil || l.first < 0 || l.first > 1 {
+			return l, fmt.Errorf("first seat %q: want 0 or 1", f[6])
+		}
+	}
 	return l, nil
 }
 
@@ -73,6 +81,7 @@ func parseScheduleLine(text string) (scheduleLine, error) {
 // own -dir, -deckdir and -verify.
 func (l scheduleLine) options(base simOptions) simOptions {
 	return simOptions{
+		AvatarMini: base.AvatarMini, FirstSeat: l.first,
 		Decks: l.decks, Seats: l.seats, Seed: l.seed, Games: 1, Policies: l.policies,
 		Format: l.format, Mulligans: l.mull,
 		Verify: base.Verify, Dir: base.Dir, DeckDir: base.DeckDir,
@@ -124,7 +133,11 @@ func (c *deckCache) commanderDeck(name string) ([]int, error) {
 	}
 	verr, ok := c.validated[name]
 	if !ok {
-		if verr = f.ValidateCommander(c.reg); verr != nil {
+		validate := f.ValidateCommander
+		if c.o.AvatarMini {
+			validate = func(r *cards.Registry) error { return validateAvatarMiniDeck(f, r) }
+		}
+		if verr = validate(c.reg); verr != nil {
 			verr = fmt.Errorf("deck %q: %w", name, verr)
 		}
 		c.validated[name] = verr
@@ -143,6 +156,13 @@ type scheduledGame struct {
 
 // load resolves one line the way runSim resolves a single-game run.
 func (c *deckCache) load(o simOptions) (g scheduledGame, err error) {
+	if o.AvatarMini {
+		if o.Format != "commander" || o.Seats != 2 || o.FirstSeat < 0 || o.Mulligans != 7 {
+			return g, fmt.Errorf("Avatar Mini schedule requires commander, two seats, seven allowed paid London mulligans and a first seat")
+		}
+	} else if o.FirstSeat >= 0 {
+		return g, fmt.Errorf("the schedule's first seat field requires -avatar-mini")
+	}
 	var commander bool
 	if g.format, commander, err = parseFormat(o.Format, o.Seats); err != nil {
 		return g, err
@@ -261,7 +281,11 @@ func runSchedule(o simOptions, out io.Writer) error {
 			failed++
 			continue
 		}
-		if !playOne(out, line.seed, g.names, g.decks, reg, o.Verify, g.policies, g.format, g.cmds, line.mull, nil, cov, rec) {
+		cfg := gameConfig(line.seed, g.names, g.decks, reg, g.format, g.cmds, line.mull)
+		if o.AvatarMini {
+			applyAvatarMini(&cfg, line.first)
+		}
+		if !playConfigured(out, cfg, reg, o.Verify, g.policies, nil, cov, rec) {
 			failed++
 		}
 		if cov != nil && cov.err != nil {

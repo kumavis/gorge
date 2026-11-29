@@ -376,6 +376,7 @@ func newEngineShell(cfg Config, random *rng) *Engine {
 	e.G.NameUniverseNames = effects.InternNameUniverseNames(cfg.NameUniverse, cfg.NameUniverseNames)
 	e.manaExpendedTurn = e.G.Turn
 	e.format = cfg.Format
+	e.disableCommanderDamageLoss = cfg.DisableCommanderDamageLoss
 	for i := range e.G.Players {
 		if i < len(cfg.PlayerNames) && cfg.PlayerNames[i] != "" {
 			e.G.Players[i].PlayerName = cfg.PlayerNames[i]

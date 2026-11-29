@@ -94,8 +94,9 @@ type Chars interface {
 // whatever is theirs alone (their hand, their mana pool, a decision asked of
 // them).
 type View struct {
-	Viewer  state.PlayerID `json:"viewer"`
-	OwnDeck *deck.Manifest `json:"own_deck,omitempty"`
+	CommanderDamageLossDisabled bool           `json:"commander_damage_loss_disabled,omitempty"`
+	Viewer                      state.PlayerID `json:"viewer"`
+	OwnDeck                     *deck.Manifest `json:"own_deck,omitempty"`
 	// Visibility names which rule set built this view: "seat", "public" or
 	// "omniscient" (see Visibility).
 	Visibility string `json:"visibility"`
@@ -622,6 +623,9 @@ func projectInto(dst *View, g *state.Game, ch Chars, viewer state.PlayerID, d *d
 		defer sc.EndDerivedReads()
 	}
 	v := dst
+	if rule, ok := ch.(interface{ CommanderDamageLossDisabled() bool }); ok {
+		v.CommanderDamageLossDisabled = rule.CommanderDamageLossDisabled()
+	}
 	v.Turn = g.Turn
 	v.Round = roundOf(g)
 	v.Step = g.Step.String()

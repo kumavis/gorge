@@ -51,6 +51,9 @@ type Config struct {
 	// StartingLife is a game's opening life total. 0 (the zero value) means
 	// the format's default: 40 for FormatCommander (CR 903.7), 20 otherwise.
 	StartingLife int32
+	// DisableCommanderDamageLoss keeps commander damage accounting but disables
+	// the CR 903.10 loss condition. It defaults to ordinary Commander rules.
+	DisableCommanderDamageLoss bool
 	// Commanders holds, for each seat i, the indices into Decks[i] that are
 	// that seat's commanders; nil or absent means none. Genesis places those
 	// objects in the command zone instead of the library. An index out of

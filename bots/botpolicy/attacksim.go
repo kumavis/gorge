@@ -157,13 +157,14 @@ func (w *simWorld) clone() *simWorld {
 }
 
 // board materialises w as the Board the default combat rules read
-// (Creatures, Life, Commanders -- nothing else is consulted by
-// chooseBlockers/chooseAttackersMode).
+// during projected attacks and blocks. Preserve the table rule when
+// the heuristics read the original commander's combat damage tally.
 func (w *simWorld) board(base Board) Board {
 	b := Board{
-		Creatures:  makeTable[state.ObjID, Creature](len(w.units)),
-		Commanders: base.Commanders,
-		Cards:      base.Cards,
+		Creatures:                   makeTable[state.ObjID, Creature](len(w.units)),
+		Commanders:                  base.Commanders,
+		CommanderDamageLossDisabled: base.CommanderDamageLossDisabled,
+		Cards:                       base.Cards,
 	}
 	for _, u := range w.units {
 		if !u.dead {

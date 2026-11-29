@@ -38,6 +38,9 @@ import (
 // Commanders; combat reads Creatures, Life and Commanders; the cast scorer
 // (cast.go) additionally reads Cast, FirstMain and MyTurn.
 type Board struct {
+	// CommanderDamageLossDisabled ignores the commander combat damage clock
+	// while keeping the commander roster, casting tax and damage tallies.
+	CommanderDamageLossDisabled bool
 	// OwnDeck is the deciding seat's genesis manifest, when supplied by the
 	// rules engine; it is never an opponent or spectator deck list. It is
 	// READ-ONLY: BoardFromGameInto fills it with the engine's shared genesis
@@ -350,6 +353,9 @@ type StackEntry struct {
 // Commanders entry) or whose commander has never hit p (no Damage entry)
 // never closes a clock.
 func (b Board) closesClock(p state.PlayerID, id state.ObjID, a Creature) bool {
+	if b.CommanderDamageLossDisabled {
+		return false
+	}
 	cm, ok := b.Commanders.Lookup(id)
 	if !ok {
 		return false

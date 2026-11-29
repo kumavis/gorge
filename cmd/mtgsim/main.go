@@ -22,6 +22,7 @@ import (
 	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
 	"github.com/adams-shaun/gorge/engine/deck"
+	"github.com/adams-shaun/gorge/engine/effects"
 	"github.com/adams-shaun/gorge/engine/events"
 	"github.com/adams-shaun/gorge/engine/game/gorgegame"
 	"github.com/adams-shaun/gorge/engine/replay"
@@ -60,6 +61,8 @@ func main() {
 	policyB := flag.String("b", "", "bot policy name for seat 1 (default: heuristic)")
 	policies := flag.String("policies", "", "comma-separated bot policy per seat, from seat 0; \"-\" or empty keeps a seat's default heuristic; overrides -a/-b")
 	format := flag.String("format", "constructed", "game format: constructed or commander (40 life, commanders in the command zone)")
+	avatarMini := flag.Bool("avatar-mini", false, "play the two-seat, 40-card Avatar Mini Commander house format")
+	firstSeat := flag.Int("first-seat", -1, "fixed starting physical seat for -avatar-mini (0, 1, or -1 to alternate)")
 	mulligans := flag.Int("mulligans", 0, "London mulligans each seat may take before turn 1 (default 0, none)")
 	deckDir := flag.String("deckdir", "", "read each -decks name from <deckdir>/<name>.json instead of the embedded repo decks")
 	shape := flag.String("shape", "", "write a JSON game-shape census to this file (game rows, then one aggregate)")
@@ -102,6 +105,7 @@ func main() {
 	o := simOptions{
 		Schedule: *schedule, Decks: *decksFlag, Seats: *seats, Seed: *seed, Games: *games,
 		Verify: *verify, Verbose: *verbose, Dir: *dir,
+		AvatarMini: *avatarMini, FirstSeat: *firstSeat,
 		PolicyA: *policyA, PolicyB: *policyB, SBAgents: sbAgents, Format: *format, Mulligans: *mulligans, Shape: *shape, DeckDir: *deckDir, Coverage: *coverage, CoverageCtx: *coverageCtx, Record: *record,
 	}
 	if *policies != "" {
@@ -149,7 +153,9 @@ type simOptions struct {
 	Policies []string
 	SBAgents []string
 	// Format is "constructed" or "commander".
-	Format string
+	Format     string
+	AvatarMini bool
+	FirstSeat  int
 	// Mulligans is the London mulligans each seat may take before turn 1.
 	Mulligans int
 	// Shape, when non-empty, is the path of the JSON game-shape census.
@@ -176,13 +182,53 @@ func runAgents(decksFlag string, seats int, baseSeed uint64, games int, verify, 
 	return runSim(simOptions{Decks: decksFlag, Seats: seats, Seed: baseSeed, Games: games, Verify: verify, Verbose: verbose, Dir: dir, PolicyA: policyA, PolicyB: policyB, SBAgents: sbAgents, Format: "constructed"}, out)
 }
 
+// validateAvatarMiniDeck rejects scripts with known unsupported primitives
+// instead of producing a study result from a partial implementation.
+func validateAvatarMiniDeck(f deck.File, reg *cards.Registry) error {
+	if len(reg.Tokens) == 0 {
+		return fmt.Errorf("Avatar Mini requires token scripts from the same Forge release as the card scripts")
+	}
+	if err := f.ValidateAvatarMiniCommander(reg); err != nil {
+		return err
+	}
+	supported := effects.Supported()
+	seen := make(map[*cards.Card]bool)
+	var missing []string
+	for _, name := range f.CardNames() {
+		card, ok := reg.Lookup(name)
+		if !ok {
+			return fmt.Errorf("card %q is not in the registry", name)
+		}
+		if !seen[card] {
+			if gaps := reg.Unsupported(card, supported); len(gaps) != 0 {
+				missing = append(missing, fmt.Sprintf("%s (%s)", name, strings.Join(gaps, ", ")))
+			}
+			seen[card] = true
+		}
+	}
+	if len(missing) != 0 {
+		return fmt.Errorf("unsupported cards: %s", strings.Join(missing, "; "))
+	}
+	return nil
+}
+
 // runSim plays o.Games games and, with o.Verify, replays each one. A
 // commander run seats Commander decks only, checks each against the
 // Commander deck rules before any game, and plays at 40 life with every
 // seat's commander starting in the command zone.
 func runSim(o simOptions, out io.Writer) error {
 	if o.Schedule != "" {
+		if o.AvatarMini && (o.DeckDir == "" || o.FirstSeat != -1) {
+			return fmt.Errorf("-avatar-mini schedules require -deckdir and a starting seat on every line")
+		}
 		return runSchedule(o, out)
+	}
+	if o.AvatarMini {
+		if o.Format != "commander" || o.Seats != 2 || o.DeckDir == "" || o.Decks == "" ||
+			o.FirstSeat < -1 || o.FirstSeat > 1 || (o.Mulligans != 0 && o.Mulligans != 7) {
+			return fmt.Errorf("-avatar-mini requires -format commander, -seats 2, explicit decks, normal London mulligans, and a valid -first-seat")
+		}
+		o.Mulligans = 7
 	}
 	decksFlag, seats, baseSeed, games := o.Decks, o.Seats, o.Seed, o.Games
 	verify, verbose, dir, policyA, policyB, sbAgents := o.Verify, o.Verbose, o.Dir, o.PolicyA, o.PolicyB, o.SBAgents
@@ -243,7 +289,11 @@ func runSim(o simOptions, out io.Writer) error {
 		decks[i] = d
 	}
 	for i, f := range files {
-		if err := f.ValidateCommander(reg); err != nil {
+		validate := f.ValidateCommander
+		if o.AvatarMini {
+			validate = func(r *cards.Registry) error { return validateAvatarMiniDeck(f, r) }
+		}
+		if err := validate(reg); err != nil {
 			return fmt.Errorf("deck %q: %w", names[i], err)
 		}
 	}
@@ -289,7 +339,15 @@ func runSim(o simOptions, out io.Writer) error {
 		if shapes != nil {
 			sg = &shapeGame{}
 		}
-		if !playOne(out, gameSeed, names, decks, reg, verify, policies, format, cmds, o.Mulligans, sg, cov, rec) {
+		cfg := gameConfig(gameSeed, names, decks, reg, format, cmds, o.Mulligans)
+		if o.AvatarMini {
+			first := o.FirstSeat
+			if first == -1 {
+				first = g % 2
+			}
+			applyAvatarMini(&cfg, first)
+		}
+		if !playConfigured(out, cfg, reg, verify, policies, sg, cov, rec) {
 			failures++
 		}
 		if cov != nil && cov.err != nil {
@@ -414,6 +472,13 @@ func gameConfig(seed uint64, names []string, decks [][]*cards.Card, reg *cards.R
 	return cfg
 }
 
+func applyAvatarMini(cfg *rules.Config, first int) {
+	cfg.StartChooser = &first
+	cfg.StartingLife = 20
+	cfg.Mulligans = 7
+	cfg.DisableCommanderDamageLoss = true
+}
+
 // playOne plays a single game to completion (or to maxIntents) and prints
 // its one-line summary, then -- if verify is set -- a second line reporting
 // the replay outcome. It returns false for anything counted as
@@ -422,7 +487,12 @@ func gameConfig(seed uint64, names []string, decks [][]*cards.Card, reg *cards.R
 // rec, when non-nil, writes the record of every game the drive loop ended
 // cleanly (finished or out of intents).
 func playOne(out io.Writer, seed uint64, names []string, decks [][]*cards.Card, reg *cards.Registry, verify bool, policies []string, format rules.Format, cmds [][]int, mulligans int, shape *shapeGame, cov *covRun, rec *recorder) (ok bool) {
-	cfg := gameConfig(seed, names, decks, reg, format, cmds, mulligans)
+	return playConfigured(out, gameConfig(seed, names, decks, reg, format, cmds, mulligans), reg, verify, policies, shape, cov, rec)
+}
+
+func playConfigured(out io.Writer, cfg rules.Config, reg *cards.Registry,
+	verify bool, policies []string, shape *shapeGame, cov *covRun, rec *recorder) (ok bool) {
+	seed, names, decks, format, mulligans := cfg.Seed, cfg.Names, cfg.Decks, cfg.Format, cfg.Mulligans
 	// The default object cap, the same volume bound the shared drive
 	// loop arms: a degenerate token storm here ends as a LIVELOCK failure
 	// line under a bounded arena instead of growing the process until the
@@ -431,7 +501,16 @@ func playOne(out io.Writer, seed uint64, names []string, decks [][]*cards.Card, 
 	spare := sparePool.Get()
 	cfg.Spare = spare
 	abandoned := false // the engine panicked out of a Submit (a bigboard stall)
-	e := rules.NewStartingPlayerChoice(cfg)
+	var e *rules.Engine
+	if cfg.DisableCommanderDamageLoss {
+		e = rules.New(cfg)
+		if int(e.G.StartingPlayer) != *cfg.StartChooser || e.StartingLife() != 20 {
+			fmt.Fprintf(out, "seed %d: Avatar Mini Commander opening contract failed\n", seed)
+			return false
+		}
+	} else {
+		e = rules.NewStartingPlayerChoice(cfg)
+	}
 	var observe func(*rules.Engine, *decision.Decision)
 	var probe *cardcov.Probe
 	if cov != nil {
@@ -468,11 +547,14 @@ func playOne(out io.Writer, seed uint64, names []string, decks [][]*cards.Card, 
 		// read the engine before its storage goes back to the pool.
 		defer func() { cov.writeGame(seed, e, decks, probe, ok) }()
 	}
-	// CR 103.1's winner-chooses ask: pose it before the seats attach so the
-	// table's own policy answers it, and the seat's game_start sees the
-	// choice pending. The drive loop answers the pending decision; no Advance
-	// runs the no-host default underneath it.
-	e.AskStartingPlayer()
+	if cfg.DisableCommanderDamageLoss {
+		// The study seats the first player directly. Advance opens the London
+		// mulligan decisions before the bots connect.
+		e.Advance()
+	} else {
+		// Let the stock game's toss winner choose before the bots connect.
+		e.AskStartingPlayer()
+	}
 
 	seats, err := matchSeats(e, reg, seed, names, policies, matchFormat(format), mulligans, out)
 	if err != nil {
@@ -530,6 +612,16 @@ func playOne(out io.Writer, seed uint64, names []string, decks [][]*cards.Card, 
 		return false
 	}
 
+	if cfg.DisableCommanderDamageLoss {
+		for _, event := range e.L.Events {
+			if event.Kind == events.Note && strings.HasPrefix(event.Text, "unknown token script ") {
+				finish(n, "unsupported")
+				fmt.Fprintf(out, "seed %d: Avatar Mini unsupported card effect: %s\n", seed, event.Text)
+				return false
+			}
+		}
+	}
+
 	// Draw before Winner -- Winner's zero value is a real seat
 	// (0), so reading it unconditionally would misreport a drawn game.
 	result := "draw"
@@ -538,6 +630,9 @@ func playOne(out io.Writer, seed uint64, names []string, decks [][]*cards.Card, 
 	}
 	fmt.Fprintf(out, "seed %d: %d seats, %6d intents, %6d events, %3d turns, winner=%s, chain=%s, policies=%s\n",
 		seed, len(names), n, len(e.L.Events), e.G.Turn, result, e.L.Head(), policyList(policies))
+	if cfg.DisableCommanderDamageLoss {
+		fmt.Fprintf(out, "  avatar-mini first_seat=%d\n", e.G.StartingPlayer)
+	}
 	search.print(out, policies)
 	printLosses(out, e.L.Events, e.G)
 	finish(n, "over")
