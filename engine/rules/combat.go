@@ -482,6 +482,9 @@ func (e *Engine) finishAttackers(chosen []decision.Option, player state.PlayerID
 	for _, k := range keys {
 		e.emit(events.Event{Kind: events.DeclareAttackers, Player: k.player, Obj: k.battle, IDs: byDef[k]})
 	}
+	if len(chosen) >= 2 && e.scenarioCaptive != 0 && !e.scenarioReleased {
+		releaseScenarioCaptive(e, player)
+	}
 	if len(hadTo) > 0 {
 		e.emit(events.Event{Kind: events.HadToAttack, IDs: hadTo})
 	}
@@ -2759,6 +2762,15 @@ func (e *Engine) runCombatAssignments() {
 	e.combatRound.assignments = nil
 	e.combatRound.damageNext = 0
 	e.EndLifeLossBatch()
+	if e.scenarioReleased && !e.G.Over {
+		o := e.G.Obj(e.scenarioCaptive)
+		for _, hit := range e.combatHitsThisTurn {
+			if hit.Source == o.ID && hit.Controller == o.Owner && hit.Player != o.Owner && hit.Amount > 0 {
+				e.EmitGameWin(o.Owner, "Hakoda escaped the Boiling Rock")
+				break
+			}
+		}
+	}
 }
 
 // recordHandoffHit collects one landed player-targeted combat hit for the

@@ -462,7 +462,11 @@ func (e *Engine) genesisDeal(cfg Config, tossAsk bool) *Engine {
 		if cfg.Start != nil {
 			startIDs = append(startIDs, ids)
 		}
-		e.G.SetZone(state.ZLibrary, p, ids)
+		library := ids
+		if i < len(cfg.OpeningPieces) {
+			library = append([]state.ObjID(nil), ids...)
+		}
+		e.G.SetZone(state.ZLibrary, p, library)
 		if i < len(cfg.Sideboards) && len(cfg.Sideboards[i]) > 0 {
 			sb := make([]state.ObjID, 0, len(cfg.Sideboards[i]))
 			for _, c := range cfg.Sideboards[i] {
@@ -523,6 +527,9 @@ func (e *Engine) genesisDeal(cfg Config, tossAsk bool) *Engine {
 		}
 		if totalCmd > 0 {
 			e.G.Players[p].CmdDamage = make([]int32, totalCmd)
+		}
+		if i < len(cfg.OpeningPieces) {
+			placeOpeningPieces(e, ids, cfg.OpeningPieces[i])
 		}
 		// Shuffle only what is left in the library -- the commanders have just
 		// moved out, so a non-Commander seat's library and the original ids

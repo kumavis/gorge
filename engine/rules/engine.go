@@ -21,9 +21,18 @@ const (
 	FormatCommander
 )
 
+// OpeningPiece places an original deck card in the scene before the shuffle and mulligans.
+type OpeningPiece struct {
+	Card     int
+	Zone     state.Zone
+	BackFace bool
+	Captive  bool // release on a group attack; win when the freed card hits the enemy player
+}
+
 type Config struct {
-	Seed  uint64
-	Names []string
+	OpeningPieces [][]OpeningPiece
+	Seed          uint64
+	Names         []string
 	// PlayerNames is a per-seat display name independent of the deck
 	// (the wire's PlayerView.Name carries it; Names is the deck identity
 	// the engine uses in event text, which is replay-hashed). nil or a

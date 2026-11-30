@@ -76,8 +76,10 @@ type Engine struct {
 	// state-based-action pass for CR 903.10. Plain Format value; Clone
 	// copies it so a cloned Commander engine still gates its command-zone
 	// rules and keeps its commander-damage loss condition.
-	format                     Format `clone:"deep"`
-	disableCommanderDamageLoss bool   `clone:"deep"`
+	format                     Format      `clone:"deep"`
+	scenarioCaptive            state.ObjID `clone:"deep"`
+	scenarioReleased           bool        `clone:"deep"`
+	disableCommanderDamageLoss bool        `clone:"deep"`
 
 	rng     *rng               `clone:"deep"`
 	pending *decision.Decision `clone:"deep"`
